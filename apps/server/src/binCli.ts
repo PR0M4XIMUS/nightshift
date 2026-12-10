@@ -73,9 +73,9 @@ const connectUnavailableCommand = Command.make("connect", {
 );
 
 export const makeCli = ({ cloudEnabled = hasCloudPublicConfig } = {}) =>
-  Command.make("t3", { ...sharedServerCommandFlags }).pipe(
+  Command.make("nightshift", { ...sharedServerCommandFlags }).pipe(
     Command.withDescription(
-      "Run T3 Code in this terminal and open it in your browser. To use it from your other devices, run `t3 up`.",
+      "Nightshift: unofficial fork of T3 Code with autonomous overnight Night Mode.",
     ),
     Command.withHandler(runDefaultServerCommand),
     Command.withSubcommands([
