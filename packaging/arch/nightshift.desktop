@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Nightshift
+GenericName=Autonomous Coding Agent Control Surface
+Comment=Unofficial fork of T3 Code with autonomous overnight Night Mode
+Exec=/usr/bin/nightshift-desktop %U
+TryExec=/usr/bin/nightshift-desktop
+Icon=nightshift
+Terminal=false
+StartupWMClass=Nightshift
+StartupNotify=true
+Categories=Development;IDE;
+MimeType=x-scheme-handler/nightshift;

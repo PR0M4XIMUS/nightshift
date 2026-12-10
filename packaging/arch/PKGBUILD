@@ -1,0 +1,196 @@
+# Maintainer: PR0M4XIMUS <adrian.saca2004@gmail.com>
+#
+# Nightshift is an unofficial fork based on the MIT-licensed T3 Code source code,
+# not affiliated with, endorsed by, or maintained by T3 Tools, Inc.
+#
+# Installs completely side-by-side with Arch's t3code-bin (zero file conflicts):
+#   /usr/lib/nightshift/
+#   /usr/bin/nightshift
+#   /usr/bin/nightshift-desktop
+#   /usr/share/applications/nightshift.desktop
+#   /usr/share/icons/hicolor/scalable/apps/nightshift.svg
+#   ~/.nightshift (default data dir) and port 3783 (default server port)
+#
+# Usage:
+#   makepkg -si                       # build from remote nightshift/main
+#   NIGHTSHIFT_LOCAL_REPO=1 makepkg -si  # build from the enclosing local git checkout
+
+pkgname=nightshift-git
+pkgver=0.1.15.r0.g0000000
+pkgrel=1
+pkgdesc='Autonomous overnight coding agent workbench (unofficial fork of T3 Code)'
+arch=('x86_64' 'aarch64')
+url='https://github.com/PR0M4XIMUS/nightshift'
+license=('MIT')
+depends=(
+  'alsa-lib'
+  'at-spi2-core'
+  'cairo'
+  'dbus'
+  'expat'
+  'gdk-pixbuf2'
+  'glib2'
+  'glibc'
+  'gtk3'
+  'hicolor-icon-theme'
+  'libcups'
+  'libdrm'
+  'libgcc'
+  'libsecret'
+  'libstdc++'
+  'libx11'
+  'libxcb'
+  'libxcomposite'
+  'libxdamage'
+  'libxext'
+  'libxfixes'
+  'libxkbcommon'
+  'libxrandr'
+  'mesa'
+  'nspr'
+  'nss'
+  'pango'
+  'systemd-libs'
+  'xdg-utils'
+  'zlib'
+)
+makedepends=(
+  'cargo'
+  'git'
+  'imagemagick'
+  'nodejs'
+  'pkgconf'
+  'pnpm'
+  'rust'
+)
+optdepends=(
+  'openai-codex: Codex CLI for Night Mode provider pool'
+  'github-cli: scan GitHub issues as Night Mode idea sources'
+  'opencode: read-only OpenCode session mining'
+)
+provides=('nightshift')
+conflicts=('nightshift')
+options=('!debug' '!strip')
+
+_git_source="${NIGHTSHIFT_REPO_URL:-git+https://github.com/PR0M4XIMUS/nightshift.git#branch=nightshift/main}"
+if [[ "${NIGHTSHIFT_LOCAL_REPO:-0}" == "1" && -d "${startdir:-$PWD}/../../.git" ]]; then
+  _git_source="git+file://$(realpath "${startdir:-$PWD}/../..")#branch=nightshift/main"
+fi
+
+source=(
+  "nightshift::${_git_source}"
+  'nightshift.sh'
+  'nightshift-cli.sh'
+  'nightshift.desktop'
+  'nightshift.svg'
+)
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
+
+pkgver() {
+  cd "$srcdir/nightshift"
+  local base_ver
+  base_ver="$(node -p "require('./apps/desktop/package.json').version")"
+  printf '%s.r%s.g%s' \
+    "$base_ver" \
+    "$(git rev-list --count HEAD)" \
+    "$(git rev-parse --short=7 HEAD)"
+}
+
+build() {
+  cd "$srcdir/nightshift"
+
+  local target_arch
+  case "$CARCH" in
+    x86_64)  target_arch='x64' ;;
+    aarch64) target_arch='arm64' ;;
+    *)
+      printf 'Unsupported architecture: %s\n' "$CARCH" >&2
+      return 1
+      ;;
+  esac
+
+  export ELECTRON_SKIP_BINARY_DOWNLOAD=0
+  export NIGHTSHIFT_DISABLE_AUTO_UPDATE=true
+  export T3CODE_DISABLE_AUTO_UPDATE=true
+
+  pnpm install --frozen-lockfile
+  pnpm build
+
+  # Stage the monorepo runtime (server bundle, web client, native helpers) and
+  # pack an unpacked Electron directory via electron-builder (--linux dir).
+  if [[ -f scripts/build-desktop-artifact.ts ]]; then
+    node scripts/build-desktop-artifact.ts \
+      --platform linux \
+      --target dir \
+      --arch "$target_arch" \
+      --skip-build \
+      --output-dir "$srcdir/nightshift/release"
+  else
+    pnpm --filter @t3tools/desktop exec electron-builder \
+      --linux dir \
+      "--${target_arch}" \
+      --publish never \
+      -c.productName=Nightshift \
+      -c.linux.executableName=nightshift \
+      -c.directories.output="$srcdir/nightshift/release"
+  fi
+}
+
+package() {
+  cd "$srcdir/nightshift"
+
+  local unpacked_dir=''
+  local candidate
+  for candidate in \
+    "$srcdir/nightshift/release/linux-unpacked" \
+    "$srcdir/nightshift/release/linux-arm64-unpacked" \
+    "$srcdir/nightshift/apps/desktop/dist/linux-unpacked" \
+    "$srcdir/nightshift/apps/desktop/dist/linux-arm64-unpacked"; do
+    if [[ -d "$candidate" ]]; then
+      unpacked_dir="$candidate"
+      break
+    fi
+  done
+
+  if [[ -z "$unpacked_dir" ]]; then
+    printf 'Failed to locate unpacked Electron bundle under release/.\n' >&2
+    return 1
+  fi
+
+  install -d "$pkgdir/usr/lib/nightshift"
+  cp -a --no-preserve=ownership "$unpacked_dir/." "$pkgdir/usr/lib/nightshift/"
+
+  # Ensure the main Electron executable matches the wrapper scripts.
+  if [[ ! -x "$pkgdir/usr/lib/nightshift/nightshift" ]]; then
+    for candidate in t3code Nightshift '@t3tools/desktop'; do
+      if [[ -x "$pkgdir/usr/lib/nightshift/$candidate" ]]; then
+        mv "$pkgdir/usr/lib/nightshift/$candidate" "$pkgdir/usr/lib/nightshift/nightshift"
+        break
+      fi
+    done
+  fi
+
+  if [[ ! -x "$pkgdir/usr/lib/nightshift/nightshift" ]]; then
+    printf 'Packaged Electron binary missing in %s/usr/lib/nightshift.\n' "$pkgdir" >&2
+    return 1
+  fi
+
+  chmod -R u=rwX,go=rX "$pkgdir/usr/lib/nightshift"
+  if [[ -f "$pkgdir/usr/lib/nightshift/chrome-sandbox" ]]; then
+    chmod 4755 "$pkgdir/usr/lib/nightshift/chrome-sandbox"
+  fi
+
+  install -Dm755 "$srcdir/nightshift.sh" "$pkgdir/usr/bin/nightshift-desktop"
+  install -Dm755 "$srcdir/nightshift-cli.sh" "$pkgdir/usr/bin/nightshift"
+  install -Dm644 "$srcdir/nightshift.desktop" \
+    "$pkgdir/usr/share/applications/nightshift.desktop"
+  install -Dm644 "$srcdir/nightshift.svg" \
+    "$pkgdir/usr/share/icons/hicolor/scalable/apps/nightshift.svg"
+
+  install -Dm644 "$srcdir/nightshift/LICENSE" \
+    "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  if [[ -f "$srcdir/nightshift/NIGHTSHIFT.md" ]]; then
+    install -Dm644 "$srcdir/nightshift/NIGHTSHIFT.md" \
+      "$pkgdir/usr/share/doc/$pkgname/NIGHTSHIFT.md"
+  fi
+}

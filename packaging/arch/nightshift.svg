@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Nightshift">
+  <defs>
+    <linearGradient id="bg-indigo" x1="64" y1="32" x2="448" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1e1b4b" />
+      <stop offset="52%" stop-color="#111033" />
+      <stop offset="100%" stop-color="#09091c" />
+    </linearGradient>
+
+    <radialGradient id="amber-glow" cx="236" cy="244" r="196" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.22" />
+      <stop offset="55%" stop-color="#6366f1" stop-opacity="0.08" />
+      <stop offset="100%" stop-color="#09091c" stop-opacity="0" />
+    </radialGradient>
+
+    <linearGradient id="rim-highlight" x1="80" y1="36" x2="432" y2="476" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#818cf8" stop-opacity="0.42" />
+      <stop offset="50%" stop-color="#4338ca" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0.22" />
+    </linearGradient>
+
+    <linearGradient id="moon-amber" x1="128" y1="120" x2="344" y2="368" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fef3c7" />
+      <stop offset="32%" stop-color="#fbbf24" />
+      <stop offset="75%" stop-color="#f59e0b" />
+      <stop offset="100%" stop-color="#d97706" />
+    </linearGradient>
+
+    <linearGradient id="spark-amber" x1="334" y1="100" x2="384" y2="154" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fffbeb" />
+      <stop offset="100%" stop-color="#fbbf24" />
+    </linearGradient>
+
+    <linearGradient id="prompt-stroke" x1="274" y1="164" x2="368" y2="220" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#e0e7ff" />
+      <stop offset="100%" stop-color="#c7d2fe" />
+    </linearGradient>
+  </defs>
+
+  <!-- Deep twilight indigo squircle -->
+  <rect x="24" y="24" width="464" height="464" rx="112" fill="url(#bg-indigo)" />
+  <rect x="24" y="24" width="464" height="464" rx="112" fill="url(#amber-glow)" />
+  <rect
+    x="26"
+    y="26"
+    width="460"
+    height="460"
+    rx="110"
+    fill="none"
+    stroke="url(#rim-highlight)"
+    stroke-width="3"
+  />
+
+  <!-- Warm amber crescent moon -->
+  <path
+    d="M 202.84 115.26 A 132 132 0 1 0 360.74 273.16 A 112 112 0 0 1 202.84 115.26 Z"
+    fill="url(#moon-amber)"
+  />
+
+  <!-- Subtle terminal prompt glyph nestled inside crescent bay -->
+  <g
+    fill="none"
+    stroke="url(#prompt-stroke)"
+    stroke-width="17"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  >
+    <path d="M 278 164 L 312 190 L 278 216" />
+    <path d="M 328 216 L 368 216" />
+  </g>
+
+  <!-- Primary and secondary four-point spark glyphs -->
+  <path
+    d="M 358 98 Q 361 121 384 124 Q 361 127 358 150 Q 355 127 332 124 Q 355 121 358 98 Z"
+    fill="url(#spark-amber)"
+  />
+  <path
+    d="M 398 150 Q 400 160 410 162 Q 400 164 398 174 Q 396 164 386 162 Q 396 160 398 150 Z"
+    fill="#fde68a"
+    opacity="0.88"
+  />
+</svg>
