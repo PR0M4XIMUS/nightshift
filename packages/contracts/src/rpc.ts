@@ -515,6 +515,26 @@ import {
 } from "./sourceControl.ts";
 import { VcsError } from "./vcs.ts";
 import { Project, ProjectMutation, ProjectMutationError } from "./project.ts";
+import {
+  NightshiftConfig,
+  NightshiftDeletePinInput,
+  NightshiftDeletePinResult,
+  NightshiftDismissIdeaInput,
+  NightshiftDismissIdeaResult,
+  NightshiftEmptyInput,
+  NightshiftError,
+  NightshiftPin,
+  NightshiftPinIdeaInput,
+  NightshiftRefreshIdeasResult,
+  NightshiftSnapshot,
+  NightshiftStartRunInput,
+  NightshiftStartRunResult,
+  NightshiftStopRunInput,
+  NightshiftStopRunResult,
+  NightshiftTaskActionInput,
+  NightshiftTaskActionResult,
+  NightshiftUpdateConfigInput,
+} from "./nightshift.ts";
 
 export const WS_METHODS = {
   projectsListEntries: "projects.listEntries",
@@ -703,6 +723,17 @@ export const WS_METHODS = {
   guestShareCreate: "guestShare.create",
   scheduledTasksListWebhookDeliveries: "scheduledTasks.listWebhookDeliveries",
   scheduledTasksGetWebhookDelivery: "scheduledTasks.getWebhookDelivery",
+
+  nightshiftSubscribe: "nightshift.subscribe",
+  nightshiftGetState: "nightshift.getState",
+  nightshiftUpdateConfig: "nightshift.updateConfig",
+  nightshiftRefreshIdeas: "nightshift.refreshIdeas",
+  nightshiftPinIdea: "nightshift.pinIdea",
+  nightshiftDeletePin: "nightshift.deletePin",
+  nightshiftDismissIdea: "nightshift.dismissIdea",
+  nightshiftStartRun: "nightshift.startRun",
+  nightshiftStopRun: "nightshift.stopRun",
+  nightshiftTaskAction: "nightshift.taskAction",
 
   cloudGetRelayClientStatus: "cloud.getRelayClientStatus",
   cloudInstallRelayClient: "cloud.installRelayClient",
@@ -2648,6 +2679,67 @@ const WsGuestShareCreateRpc = Rpc.make(WS_METHODS.guestShareCreate, {
   error: Schema.Union([GuestShareCreateError, EnvironmentAuthorizationError]),
 });
 
+const WsNightshiftSubscribeRpc = Rpc.make(WS_METHODS.nightshiftSubscribe, {
+  payload: NightshiftEmptyInput,
+  success: NightshiftSnapshot,
+  error: Schema.Union([NightshiftError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+const WsNightshiftGetStateRpc = Rpc.make(WS_METHODS.nightshiftGetState, {
+  payload: NightshiftEmptyInput,
+  success: NightshiftSnapshot,
+  error: Schema.Union([NightshiftError, EnvironmentAuthorizationError]),
+});
+
+const WsNightshiftUpdateConfigRpc = Rpc.make(WS_METHODS.nightshiftUpdateConfig, {
+  payload: NightshiftUpdateConfigInput,
+  success: NightshiftConfig,
+  error: Schema.Union([NightshiftError, EnvironmentAuthorizationError]),
+});
+
+const WsNightshiftRefreshIdeasRpc = Rpc.make(WS_METHODS.nightshiftRefreshIdeas, {
+  payload: NightshiftEmptyInput,
+  success: NightshiftRefreshIdeasResult,
+  error: Schema.Union([NightshiftError, EnvironmentAuthorizationError]),
+});
+
+const WsNightshiftPinIdeaRpc = Rpc.make(WS_METHODS.nightshiftPinIdea, {
+  payload: NightshiftPinIdeaInput,
+  success: NightshiftPin,
+  error: Schema.Union([NightshiftError, EnvironmentAuthorizationError]),
+});
+
+const WsNightshiftDeletePinRpc = Rpc.make(WS_METHODS.nightshiftDeletePin, {
+  payload: NightshiftDeletePinInput,
+  success: NightshiftDeletePinResult,
+  error: Schema.Union([NightshiftError, EnvironmentAuthorizationError]),
+});
+
+const WsNightshiftDismissIdeaRpc = Rpc.make(WS_METHODS.nightshiftDismissIdea, {
+  payload: NightshiftDismissIdeaInput,
+  success: NightshiftDismissIdeaResult,
+  error: Schema.Union([NightshiftError, EnvironmentAuthorizationError]),
+});
+
+const WsNightshiftStartRunRpc = Rpc.make(WS_METHODS.nightshiftStartRun, {
+  payload: NightshiftStartRunInput,
+  success: NightshiftStartRunResult,
+  error: Schema.Union([NightshiftError, EnvironmentAuthorizationError]),
+});
+
+const WsNightshiftStopRunRpc = Rpc.make(WS_METHODS.nightshiftStopRun, {
+  payload: NightshiftStopRunInput,
+  success: NightshiftStopRunResult,
+  error: Schema.Union([NightshiftError, EnvironmentAuthorizationError]),
+});
+
+const WsNightshiftTaskActionRpc = Rpc.make(WS_METHODS.nightshiftTaskAction, {
+  payload: NightshiftTaskActionInput,
+  success: NightshiftTaskActionResult,
+  error: Schema.Union([NightshiftError, EnvironmentAuthorizationError]),
+});
+
 const WsSecretsAnswerRequestRpc = Rpc.make(WS_METHODS.secretsAnswerRequest, {
   payload: SecretRequestAnswerInput,
   error: Schema.Union([SecretRequestError, EnvironmentAuthorizationError]),
@@ -2804,6 +2896,16 @@ export const WsRpcGroup = RpcGroup.make(
   WsAgentFeedbackAnswerRequestRpc,
   WsScheduledTasksListWebhookDeliveriesRpc,
   WsScheduledTasksGetWebhookDeliveryRpc,
+  WsNightshiftSubscribeRpc,
+  WsNightshiftGetStateRpc,
+  WsNightshiftUpdateConfigRpc,
+  WsNightshiftRefreshIdeasRpc,
+  WsNightshiftPinIdeaRpc,
+  WsNightshiftDeletePinRpc,
+  WsNightshiftDismissIdeaRpc,
+  WsNightshiftStartRunRpc,
+  WsNightshiftStopRunRpc,
+  WsNightshiftTaskActionRpc,
   WsServerReportClientActivityRpc,
   WsCloudGetRelayClientStatusRpc,
   WsCloudInstallRelayClientRpc,
