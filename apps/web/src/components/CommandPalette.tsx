@@ -78,6 +78,7 @@ import {
   MessageSquareDashedIcon,
   LinkIcon,
   MessageSquareIcon,
+  MoonIcon,
   PaletteIcon,
   RotateCcwIcon,
   SettingsIcon,
@@ -2030,6 +2031,25 @@ function OpenCommandPaletteDialog(props: {
     shortcutCommand: "usage.open",
     run: async () => {
       await navigate({ to: "/usage" });
+    },
+  });
+
+  actionItems.push({
+    kind: "action",
+    value: "action:nightshift",
+    searchTerms: [
+      "night",
+      "nightshift",
+      "night mode",
+      "overnight",
+      "sleep",
+      "morning",
+      "autopilot",
+    ],
+    title: gt`Open Night Mode`,
+    icon: <MoonIcon className={ITEM_ICON_CLASS} />,
+    run: async () => {
+      await navigate({ to: "/night" });
     },
   });
 

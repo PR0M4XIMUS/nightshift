@@ -2193,6 +2193,10 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:scheduled-tasks:live",
       tag: WS_METHODS.scheduledTasksSubscribe,
     }),
+    nightshiftState: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:nightshift:live",
+      tag: WS_METHODS.nightshiftSubscribe,
+    }),
     // A cold transcript scan is measured in seconds, so persist settled daily summaries
     // locally and keep results warm across window switches and revisits. Automatic reads
     // allow the server to reuse a recent superset scan; explicit Refresh forces a fresh scan.
@@ -2570,6 +2574,65 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.scheduledTasksRotateWebhookToken,
       scheduler: configScheduler,
       concurrency: configConcurrency,
+    }),
+    nightshiftUpdateConfig: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:nightshift:update-config",
+      tag: WS_METHODS.nightshiftUpdateConfig,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+    }),
+    nightshiftRefreshIdeas: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:nightshift:refresh-ideas",
+      tag: WS_METHODS.nightshiftRefreshIdeas,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId }) => environmentId,
+      },
+    }),
+    nightshiftPinIdea: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:nightshift:pin-idea",
+      tag: WS_METHODS.nightshiftPinIdea,
+    }),
+    nightshiftDeletePin: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:nightshift:delete-pin",
+      tag: WS_METHODS.nightshiftDeletePin,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.id]),
+      },
+    }),
+    nightshiftDismissIdea: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:nightshift:dismiss-idea",
+      tag: WS_METHODS.nightshiftDismissIdea,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.fingerprint]),
+      },
+    }),
+    nightshiftStartRun: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:nightshift:start-run",
+      tag: WS_METHODS.nightshiftStartRun,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId }) => environmentId,
+      },
+    }),
+    nightshiftStopRun: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:nightshift:stop-run",
+      tag: WS_METHODS.nightshiftStopRun,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId }) => environmentId,
+      },
+    }),
+    nightshiftTaskAction: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:nightshift:task-action",
+      tag: WS_METHODS.nightshiftTaskAction,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId, input }) =>
+          JSON.stringify([environmentId, input.taskId, input.action]),
+      },
     }),
     answerWorkflowQuestion: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:workflows:answer",
