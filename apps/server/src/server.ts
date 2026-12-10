@@ -203,6 +203,10 @@ import {
   relayHookBaseUrl,
   ScheduledTaskWebhookOrigin,
 } from "./scheduledTasks/ScheduledTaskService.ts";
+import * as NightshiftIdeaMiner from "./nightshift/IdeaMiner.ts";
+import * as NightRunnerService from "./nightshift/NightRunnerService.ts";
+import * as NightshiftRepository from "./nightshift/NightshiftRepository.ts";
+import * as NightshiftService from "./nightshift/NightshiftService.ts";
 import {
   CLOUD_ENDPOINT_RUNTIME_CONFIG,
   decodeRuntimeConfig,
@@ -766,6 +770,14 @@ const layerServerRestart = Layer.effect(
   }),
 );
 
+const layerNightshift = NightshiftService.layer.pipe(
+  Layer.provide(
+    NightRunnerService.layer.pipe(Layer.provideMerge(NightRunnerService.liveExecutionPortLayer)),
+  ),
+  Layer.provide(NightshiftRepository.layer),
+  Layer.provide(NightshiftIdeaMiner.layer),
+);
+
 const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   AgentAwarenessRelay.layer,
   ProviderHostPathWatcher.layer.pipe(Layer.provide(layerDesktopTelemetryReceiver)),
@@ -779,6 +791,7 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   ),
   layerThreadPullRequestWorker,
   KeepAwake.layer,
+  layerNightshift,
   DelegatedTaskAnalytics.layer,
   Layer.effectDiscard(
     Effect.gen(function* () {

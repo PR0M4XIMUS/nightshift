@@ -163,6 +163,7 @@ import * as ThreadLaunchService from "./orchestration-v2/ThreadLaunchService.ts"
 import * as ThreadMessageIntake from "./orchestration-v2/ThreadMessageIntake.ts";
 import * as DocumentText from "./provider/DocumentText.ts";
 import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
+import * as Nightshift from "./nightshift/NightshiftService.ts";
 import * as Workflows from "./workflows/Workflows.ts";
 import * as WorkflowRuntime from "./workflows/WorkflowRuntime.ts";
 import * as SecretRequests from "./secrets/SecretRequests.ts";
@@ -2068,6 +2069,7 @@ export const layerWsRpc = (
       const threadViewers = yield* ThreadViewers.ThreadViewers;
       const providerSessionManager = yield* ProviderSessionManager.ProviderSessionManagerV2;
       const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
+      const nightshift = yield* Nightshift.NightshiftService;
       const workflows = yield* Workflows.Workflows;
       const workflowDefinitions = yield* WorkflowRuntime.WorkflowDefinitions;
       // The service's messages are built from its own attributes, so they are safe to send.
@@ -3230,6 +3232,16 @@ export const layerWsRpc = (
           Effect.annotateCurrentSpan({ "scheduled_task.id": input.id }).pipe(
             Effect.andThen(scheduledTasks.getWebhookDelivery(input)),
           ),
+        [WS_METHODS.nightshiftSubscribe]: (_input) => nightshift.subscribe,
+        [WS_METHODS.nightshiftGetState]: (_input) => nightshift.getState,
+        [WS_METHODS.nightshiftUpdateConfig]: (input) => nightshift.updateConfig(input),
+        [WS_METHODS.nightshiftRefreshIdeas]: (_input) => nightshift.refreshIdeas,
+        [WS_METHODS.nightshiftPinIdea]: (input) => nightshift.pinIdea(input),
+        [WS_METHODS.nightshiftDeletePin]: (input) => nightshift.deletePin(input),
+        [WS_METHODS.nightshiftDismissIdea]: (input) => nightshift.dismissIdea(input),
+        [WS_METHODS.nightshiftStartRun]: (input) => nightshift.startRun(input),
+        [WS_METHODS.nightshiftStopRun]: (input) => nightshift.stopRun(input),
+        [WS_METHODS.nightshiftTaskAction]: (input) => nightshift.taskAction(input),
         [WS_METHODS.serverProbe]: (_input) =>
           Effect.map(DateTime.now, (now) => ({ serverTime: DateTime.formatIso(now) })),
         [WS_METHODS.serverGetConfig]: (_input) =>
