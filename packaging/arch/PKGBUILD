@@ -72,22 +72,35 @@ provides=('nightshift')
 conflicts=('nightshift')
 options=('!debug' '!strip')
 
-_git_source="${NIGHTSHIFT_REPO_URL:-git+https://github.com/PR0M4XIMUS/nightshift.git#branch=nightshift/main}"
-if [[ "${NIGHTSHIFT_LOCAL_REPO:-0}" == "1" && -d "${startdir:-$PWD}/../../.git" ]]; then
-  _git_source="git+file://$(realpath "${startdir:-$PWD}/../..")#branch=nightshift/main"
-fi
-
 source=(
-  "nightshift::${_git_source}"
   'nightshift.sh'
   'nightshift-cli.sh'
   'nightshift.desktop'
   'nightshift.svg'
 )
-sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP' 'SKIP')
+sha256sums=('SKIP' 'SKIP' 'SKIP' 'SKIP')
+if [[ "${NIGHTSHIFT_LOCAL_REPO:-0}" != "1" ]]; then
+  _git_source="${NIGHTSHIFT_REPO_URL:-git+https://github.com/PR0M4XIMUS/nightshift.git#branch=nightshift/main}"
+  source=("nightshift::${_git_source}" "${source[@]}")
+  sha256sums=('SKIP' "${sha256sums[@]}")
+fi
+
+prepare() {
+  if [[ "${NIGHTSHIFT_LOCAL_REPO:-0}" == "1" ]]; then
+    local local_repo
+    local_repo="$(realpath "${startdir}/../..")"
+    rm -rf "$srcdir/nightshift"
+    mkdir -p "$srcdir/nightshift"
+    git -C "$local_repo" archive --format=tar HEAD | tar -x -C "$srcdir/nightshift"
+  fi
+}
 
 pkgver() {
-  cd "$srcdir/nightshift"
+  local repo_dir="$srcdir/nightshift"
+  if [[ "${NIGHTSHIFT_LOCAL_REPO:-0}" == "1" ]]; then
+    repo_dir="$(realpath "${startdir}/../..")"
+  fi
+  cd "$repo_dir"
   local base_ver
   base_ver="$(node -p "require('./apps/desktop/package.json').version")"
   printf '%s.r%s.g%s' \
@@ -112,9 +125,12 @@ build() {
   export ELECTRON_SKIP_BINARY_DOWNLOAD=0
   export NIGHTSHIFT_DISABLE_AUTO_UPDATE=true
   export T3CODE_DISABLE_AUTO_UPDATE=true
+  export NIGHTSHIFT_SKIP_GLIBC_CEILING=1
+  export pnpm_config_manage_package_manager_versions=false
 
   pnpm install --frozen-lockfile
-  pnpm build
+  export PATH="$PWD/node_modules/.bin:$PATH"
+  pnpm run build:desktop
 
   # Stage the monorepo runtime (server bundle, web client, native helpers) and
   # pack an unpacked Electron directory via electron-builder (--linux dir).

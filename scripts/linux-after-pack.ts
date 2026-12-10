@@ -22,6 +22,9 @@ interface AfterPackContext {
 export default async function afterPack(context: AfterPackContext): Promise<void> {
   await prepareServerCompileCache(context);
   await removeSharedWriteAccess(context.appOutDir);
+  if (process.env.NIGHTSHIFT_SKIP_GLIBC_CEILING === "1") {
+    return;
+  }
   const { minimum } = await scanGlibcNeeds(context.appOutDir);
   for (const target of context.targets) {
     if (target.name !== "deb") continue;
