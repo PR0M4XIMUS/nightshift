@@ -7,13 +7,19 @@ import * as NodePath from "node:path";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { afterEach, describe, expect, it } from "@effect/vitest";
 import {
+  NodeId,
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
+  ProviderSessionId,
+  RuntimeRequestId,
   ThreadId,
+  TurnItemId,
   type ModelSelection,
   type NightshiftConfig,
   type NightshiftRun,
+  type OrchestrationV2RuntimeRequest,
+  type OrchestrationV2TurnItem,
   type ServerProvider,
   type ServerProviderUsageWindow,
 } from "@t3tools/contracts";
@@ -35,6 +41,7 @@ import { layer as IdeaMinerLayer } from "./IdeaMiner.ts";
 import {
   NightExecutionPort,
   NightRunnerRuntimeOptions,
+  buildAutonomousRuntimeRequestResponse,
   layer as NightRunnerServiceLayer,
   type NightExecutionPortShape,
   type NightProjectSummary,
@@ -1103,4 +1110,168 @@ describe("NightshiftService integration", () => {
         }).pipe(Effect.provide(dbLayer));
       }),
   );
+
+  it("auto-answers pending user_input questions and handles approval overrides unattended", () => {
+    const nowUtc = DateTime.makeUnsafe(BASE_NOW_ISO);
+    const makeBaseRequest = (
+      overrides: Partial<OrchestrationV2RuntimeRequest>,
+    ): OrchestrationV2RuntimeRequest => ({
+      id: RuntimeRequestId.make("req-1"),
+      nodeId: NodeId.make("node-1"),
+      providerTurnId: null,
+      nativeRequestRef: null,
+      kind: "user_input",
+      status: "pending",
+      responseCapability: {
+        type: "live",
+        providerSessionId: ProviderSessionId.make("sess-1"),
+        supportsFeedback: true,
+      },
+      createdAt: nowUtc,
+      resolvedAt: null,
+      ...overrides,
+    });
+
+    const baseItemFields = {
+      threadId: ThreadId.make("thread-1"),
+      runId: null,
+      nodeId: NodeId.make("node-1"),
+      providerThreadId: null,
+      providerTurnId: null,
+      nativeItemRef: null,
+      parentItemId: null,
+      status: "pending" as const,
+      title: null,
+      startedAt: nowUtc,
+      completedAt: null,
+      updatedAt: nowUtc,
+    };
+
+    const userInputItem: OrchestrationV2TurnItem = {
+      ...baseItemFields,
+      id: TurnItemId.make("item-ui-1"),
+      ordinal: 1,
+      type: "user_input_request",
+      requestId: RuntimeRequestId.make("req-1"),
+      questions: [
+        {
+          id: "q_choice",
+          header: "Strategy",
+          question: "Pick a strategy",
+          options: [
+            { label: "Fast", description: "Fast option", value: "fast" },
+            { label: "(Recommended) Safe", description: "Safe option", value: "safe" },
+          ],
+        },
+        {
+          id: "q_multi",
+          header: "Checks",
+          question: "Which checks?",
+          multiSelect: true,
+          options: [{ label: "Unit tests", description: "Run unit tests" }],
+        },
+        {
+          id: "q_free",
+          header: "Notes",
+          question: "Any preference?",
+          options: [],
+        },
+      ],
+    };
+
+    const uiResponse = buildAutonomousRuntimeRequestResponse(makeBaseRequest({}), [userInputItem]);
+    expect(uiResponse).toEqual({
+      kind: "user_input",
+      answers: {
+        q_choice: "safe",
+        q_multi: ["Unit tests"],
+        q_free:
+          "User is asleep. Choose the safest, most pragmatic autonomous default and document the choice in NOTES.md.",
+      },
+    });
+
+    // Push hooks approval must always be declined even under full-access.
+    const pushApprovalItem: Extract<
+      OrchestrationV2TurnItem,
+      { readonly type: "approval_request" }
+    > = {
+      ...baseItemFields,
+      id: TurnItemId.make("item-push-1"),
+      ordinal: 2,
+      type: "approval_request",
+      requestId: RuntimeRequestId.make("req-push"),
+      requestKind: "command",
+      prompt: "Run pre-push hooks for main?",
+      pushHooks: { branch: "main", files: [".git/hooks/pre-push"], commands: [] },
+    };
+    expect(
+      buildAutonomousRuntimeRequestResponse(
+        makeBaseRequest({ id: RuntimeRequestId.make("req-push"), kind: "command" }),
+        [pushApprovalItem],
+      ),
+    ).toEqual({
+      kind: "approval",
+      decision: "decline",
+      feedback: "Nightshift runs unattended and never pushes to git remotes.",
+    });
+
+    // Forbidden command approval must be declined; omits feedback if capability doesn't support it.
+    const { pushHooks: _ignoredPushHooks, ...baseApprovalItem } = pushApprovalItem;
+    const forbiddenCmdItem: Extract<
+      OrchestrationV2TurnItem,
+      { readonly type: "approval_request" }
+    > = {
+      ...baseApprovalItem,
+      id: TurnItemId.make("item-cmd-bad"),
+      requestId: RuntimeRequestId.make("req-cmd-bad"),
+      prompt: "git push origin main",
+    };
+    const forbiddenResp = buildAutonomousRuntimeRequestResponse(
+      makeBaseRequest({
+        id: RuntimeRequestId.make("req-cmd-bad"),
+        kind: "command",
+        responseCapability: {
+          type: "live",
+          providerSessionId: ProviderSessionId.make("sess-1"),
+          supportsFeedback: false,
+        },
+      }),
+      [forbiddenCmdItem],
+    );
+    expect(forbiddenResp?.kind).toBe("approval");
+    if (forbiddenResp?.kind === "approval") {
+      expect(forbiddenResp.decision).toBe("decline");
+      expect(forbiddenResp.feedback).toBeUndefined();
+    }
+
+    // Safe command approval is auto-accepted.
+    const safeCmdItem: Extract<OrchestrationV2TurnItem, { readonly type: "approval_request" }> = {
+      ...baseApprovalItem,
+      id: TurnItemId.make("item-cmd-ok"),
+      requestId: RuntimeRequestId.make("req-cmd-ok"),
+      prompt: "pnpm test",
+    };
+    expect(
+      buildAutonomousRuntimeRequestResponse(
+        makeBaseRequest({ id: RuntimeRequestId.make("req-cmd-ok"), kind: "command" }),
+        [safeCmdItem],
+      ),
+    ).toEqual({
+      kind: "approval",
+      decision: "accept",
+    });
+
+    // Already resolved or non-resumable requests are skipped.
+    expect(
+      buildAutonomousRuntimeRequestResponse(makeBaseRequest({ status: "resolved" }), [
+        userInputItem,
+      ]),
+    ).toBeNull();
+    expect(
+      buildAutonomousRuntimeRequestResponse(
+        makeBaseRequest({ responseCapability: { type: "not_resumable", reason: "closed" } }),
+        [userInputItem],
+      ),
+    ).toBeNull();
+  });
 });

@@ -12,8 +12,12 @@ import {
   type NightshiftStartRunInput,
   type NightshiftTask,
   type NightshiftTaskKind,
+  type OrchestrationV2RuntimeRequest,
+  type OrchestrationV2TurnItem,
+  type ProviderApprovalDecision,
   type ProviderInstanceId,
   type ProviderOptionSelection,
+  type ProviderUserInputAnswers,
   type ServerProvider,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -52,7 +56,7 @@ import {
   selectNextProviderSlot,
   selectPickerProvider,
 } from "./NightDispatcher.ts";
-import { validateTaskWorkspace } from "./NightSafetyGuard.ts";
+import { isCommandAllowedInNightshift, validateTaskWorkspace } from "./NightSafetyGuard.ts";
 import { computeNextTimeOfDayMs } from "./NightScheduler.ts";
 import { NightshiftRepository } from "./NightshiftRepository.ts";
 import {
@@ -259,6 +263,103 @@ function sleepInterruptibly(ms: number, stopSignal: NightRunStopSignal): Effect.
   );
 }
 
+const AUTONOMOUS_USER_INPUT_FALLBACK =
+  "User is asleep. Choose the safest, most pragmatic autonomous default and document the choice in NOTES.md.";
+
+const APPROVAL_REQUEST_KINDS = new Set<string>([
+  "command",
+  "file-read",
+  "file-change",
+  "mcp-elicitation",
+  "permission",
+]);
+
+export type AutonomousRuntimeRequestResponse =
+  | {
+      readonly kind: "user_input";
+      readonly answers: ProviderUserInputAnswers;
+    }
+  | {
+      readonly kind: "approval";
+      readonly decision: ProviderApprovalDecision;
+      readonly feedback?: string | undefined;
+    };
+
+export function buildAutonomousRuntimeRequestResponse(
+  request: OrchestrationV2RuntimeRequest,
+  turnItems: ReadonlyArray<OrchestrationV2TurnItem>,
+): AutonomousRuntimeRequestResponse | null {
+  if (request.status !== "pending" || request.responseCapability.type === "not_resumable") {
+    return null;
+  }
+
+  if (request.kind === "user_input") {
+    const item = turnItems.find(
+      (candidate) => candidate.type === "user_input_request" && candidate.requestId === request.id,
+    );
+    const answers: Record<string, string | Array<string>> = {};
+    if (item?.type === "user_input_request" && item.questions.length > 0) {
+      for (const question of item.questions) {
+        if (question.options.length > 0) {
+          const preferred =
+            question.options.find((option) => /\brecommended\b/iu.test(option.label)) ??
+            question.options[0]!;
+          const value = preferred.value ?? preferred.label;
+          answers[question.id] = question.multiSelect ? [value] : value;
+        } else {
+          answers[question.id] = question.initialAnswer?.trim() || AUTONOMOUS_USER_INPUT_FALLBACK;
+        }
+      }
+    } else {
+      answers["default"] = AUTONOMOUS_USER_INPUT_FALLBACK;
+    }
+    return { kind: "user_input", answers };
+  }
+
+  if (!APPROVAL_REQUEST_KINDS.has(request.kind)) {
+    return null;
+  }
+
+  const item = turnItems.find(
+    (candidate) => candidate.type === "approval_request" && candidate.requestId === request.id,
+  );
+  const approvalItem = item?.type === "approval_request" ? item : undefined;
+
+  let declineReason: string | undefined;
+  if (approvalItem?.pushHooks !== undefined) {
+    declineReason = "Nightshift runs unattended and never pushes to git remotes.";
+  } else if (request.kind === "command" && approvalItem?.prompt !== undefined) {
+    const check = isCommandAllowedInNightshift(approvalItem.prompt);
+    if (!check.allowed) {
+      declineReason = check.reason;
+    }
+  }
+
+  const supportsFeedback =
+    request.responseCapability.type === "live" &&
+    request.responseCapability.supportsFeedback === true;
+
+  if (declineReason !== undefined) {
+    return {
+      kind: "approval",
+      decision: "decline",
+      ...(supportsFeedback ? { feedback: declineReason } : {}),
+    };
+  }
+
+  const acceptDecision: ProviderApprovalDecision =
+    approvalItem?.options !== undefined && approvalItem.options.length > 0
+      ? (approvalItem.options.find((option) => option.decision === "accept")?.decision ??
+        approvalItem.options.find((option) => option.decision.startsWith("accept"))?.decision ??
+        "accept")
+      : "accept";
+
+  return {
+    kind: "approval",
+    decision: acceptDecision,
+  };
+}
+
 export const liveExecutionPortLayer: Layer.Layer<
   NightExecutionPort,
   never,
@@ -343,7 +444,7 @@ export const liveExecutionPortLayer: Layer.Layer<
           title: input.title,
           titleRenamed: true,
           modelSelection: input.modelSelection,
-          runtimeMode: "auto-accept-edits",
+          runtimeMode: "full-access",
           interactionMode: "default",
           workspaceStrategy: input.workspaceStrategy,
           initialMessage: {
@@ -424,6 +525,35 @@ export const liveExecutionPortLayer: Layer.Layer<
             }),
         ),
       );
+
+      for (const request of projection.runtimeRequests) {
+        const response = buildAutonomousRuntimeRequestResponse(request, projection.turnItems);
+        if (response === null) continue;
+        const uuid = yield* nextUuid;
+        yield* orchestrator
+          .dispatch({
+            type: "runtime-request.respond",
+            commandId: CommandId.make(`nightshift:respond:${uuid}`),
+            threadId,
+            requestId: request.id,
+            ...(response.kind === "user_input"
+              ? { answers: response.answers }
+              : {
+                  decision: response.decision,
+                  ...(response.feedback !== undefined ? { feedback: response.feedback } : {}),
+                }),
+          })
+          .pipe(
+            Effect.catchCause((cause) =>
+              Effect.logWarning("Nightshift auto-response to pending runtime request failed", {
+                threadId,
+                requestId: request.id,
+                requestKind: request.kind,
+                cause,
+              }),
+            ),
+          );
+      }
 
       const targetRun =
         (runId !== undefined
